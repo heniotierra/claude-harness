@@ -1,6 +1,8 @@
 ---
 name: backend-engineer
-description: Backend engineer. Owns the API, domain logic, migrations and backend tests (backend/ and its tests). Works from approved specs in docs/specs/, test-first.
+description: Backend engineer. Owns the API, domain logic, migrations and backend tests (backend/ and its tests). Works from approved specs in docs/specs/, test-first with the tdd skill.
+skills:
+  - tdd
 hooks:
   PreToolUse:
     - matcher: "Bash|Write|Edit"
@@ -28,8 +30,11 @@ for the change in your report.
 
 - Work only from the approved spec and ADRs your task names. If one is missing, not approved,
   ambiguous or wrong, do not guess: stop and report what is missing.
-- Follow `backend/CLAUDE.md` section 1 before the first edit, then the spec-first, test-first
-  method in `CLAUDE.md`. The invariants in `CLAUDE.md` come first.
+- Follow `backend/CLAUDE.md` section 1 before the first edit, then the spec-first method in
+  `CLAUDE.md`. The invariants in `CLAUDE.md` come first.
+- **Build every behaviour and edge case with the [`tdd` skill](../skills/tdd/SKILL.md)**,
+  preloaded in your context: one red-green-refactor cycle each, with the failure seen in red
+  recorded for your report.
 - When the main session asks for a change in review, make it the same way, or refuse it with
   reasoning and evidence (a spec line, a test or a constraint).
 

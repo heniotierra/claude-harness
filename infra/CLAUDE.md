@@ -3,9 +3,7 @@
 Rules for infrastructure, CI/CD and container files, on top of the root `CLAUDE.md`. They cover
 `infra/` and also the files that live elsewhere: CI config (`.github/workflows/` or the
 project's equivalent), `Dockerfile`s, compose files and dev containers. This file loads
-automatically only inside `infra/`, so read it before touching those other files too. If a rule
-here conflicts with the requirements or an approved spec, the requirements and the spec win.
-Raise the conflict in your report.
+automatically only inside `infra/`, so read it before touching those other files too.
 
 ## 0. Before changing anything (always)
 
@@ -40,19 +38,25 @@ Environments differ only in configuration, never in code paths.
 - Cache dependencies by lockfile hash. Builds are reproducible: the same commit gives the same
   artifact.
 - A deploy is repeatable, waits for a health check, and has a documented rollback.
+- **(always) Production deploys are gated on tests.** The production deploy job runs only after
+  the unit test command and the e2e test command (root `CLAUDE.md`, "Commands") have passed for
+  the same commit, in the same pipeline run, as required jobs it depends on. The end-to-end
+  tests run against the artifact that will be deployed. No manual trigger, flag, `if:` condition
+  or retry-until-green skips or overrides the gate; a failing or missing test run blocks the
+  deploy.
 
 ## 3. Containers
 
 - Pin base images to an exact version (or digest). Prefer small official images.
 - Multi-stage builds: build tools stay out of the runtime image.
 - Run as a non-root user, with only what the app needs at runtime. Keep a `.dockerignore` that
-  excludes `.env*`, `.git`, build output and local data.
+  excludes `.env*`, `.git`, `.logs`, build output and local data.
 - One process per container. Configuration comes from environment variables at runtime, never
   baked into the image.
 - The compose stack starts the whole app locally with one command, with a health check per
   service.
 
-## 4. Secrets and configuration
+## 4. Secrets and configuration (always)
 
 The secrets rules in the root `CLAUDE.md` apply in full.
 
@@ -71,22 +75,15 @@ The secrets rules in the root `CLAUDE.md` apply in full.
   unless the spec asks for it.
 - Tag resources with the project and environment.
 
-## 6. Checklist before reporting
-
-- [ ] Each change was proven locally: image built, compose stack up, pipeline steps run (or a
-      local CI runner), plan produced for infrastructure changes.
-- [ ] Versions pinned; no new dependency without approval.
-- [ ] No secret value in any file, log step, image or build argument.
-- [ ] Narrowest permissions for jobs, containers and resources.
-
-## 7. Report when done
+## 6. Report when done
 
 Return, in this order:
 
 0. **Before:** how the build, CI and environments worked before your change.
 1. **Changed files:** every file created, modified or deleted, with one line each.
 2. **Verified:** each command you ran to prove it (build, compose up, pipeline steps, plan or
-   dry run) and its result.
+   dry run) and its result. For a change to a production deploy, show that the deploy waits for
+   the unit and end-to-end test jobs and does not run when one fails.
 3. **Secrets and config:** names of new secrets or variables, and where they must be set. Never
    values.
 4. **Review requests:** each change asked for, done or refused, with a one-line reason.

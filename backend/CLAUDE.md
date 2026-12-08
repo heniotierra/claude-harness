@@ -1,8 +1,8 @@
 # Backend instructions (`backend/`)
 
-Architecture rules for all backend code, on top of the root `CLAUDE.md`. If a rule here
-conflicts with the requirements or an approved spec, the requirements and the spec win. Raise
-the conflict in your report.
+Architecture rules for all backend code, on top of the root `CLAUDE.md`. They assume a service
+that answers requests over HTTP and stores data in a database with transactions; where the
+project differs, its "Project" section says so and these rules adapt.
 
 ## 0. The ground rule: quality within the project's constraints
 
@@ -10,15 +10,14 @@ Build for reliability, security and maintainability first, then availability, pe
 scalability, within the constraints in the root `CLAUDE.md`.
 
 - Do not optimise speculatively. Design so nothing blocks scaling later, and write the scaling
-  path down in the design document instead of building it.
+  path down in the spec's "Decisions" section instead of building it.
 - A pattern or abstraction must earn its place. If you cannot say in one sentence which problem
   it solves in *this* code, leave it out. "It is a best practice" is not a reason.
 
 ## 1. Before implementing (always)
 
 1. **Inspect first.** Before editing, read the code related to the change: the modules on the
-   call path, their tests, the migrations they rely on, and the spec. Do not edit a file you
-   have not read.
+   call path, their tests, the migrations they rely on, and the spec.
 2. **Explain how it works today, before the first edit.** Write a short explanation: which
    files, the flow (request, use case, repository, database), the contracts (types, routes,
    error codes), and the invariants involved. It goes first in your report ("Before"), so the
@@ -33,7 +32,7 @@ scalability, within the constraints in the root `CLAUDE.md`.
    If the goal truly requires changing one of these, change it on purpose and as little as
    possible, and say what changed and why in your report. Contract changes go through the spec
    first.
-4. **List the edge cases that apply**, and give each one a test:
+4. **The edge-case checklist.** List the ones that apply (root `CLAUDE.md`, step 5):
    - **Input and boundaries:** empty collections, null or missing values, zero and negative
      numbers, maximum lengths, Unicode and special characters, malformed payloads.
    - **State and concurrency:** duplicate or retried requests (idempotency), races,
@@ -63,18 +62,29 @@ Dependencies point inward only: `http` and `infra` depend on `application` and `
 
 ## 3. Design choices
 
-Use any principle or pattern that earns its place (section 0). These choices are fixed:
+**Follow SOLID**, as it applies here:
 
-- A route handler parses, calls one use case and maps the result. It holds no business rules.
-- One repository per aggregate, mapping rows to domain objects in one place. Ports are small
-  and shaped by their consumer: no god "Database" interface.
-- State machines are tables: a new transition is a table entry, not a new `if`.
-- Dependency injection with plain functions, no container. No service locators or imported
-  module-level instances. Singletons are created once in the composition root.
-- A strategy interface needs more than one real implementation.
-- Test fakes honour the port's contract, including its errors.
+- **Single responsibility.** Each module, class and function has one reason to change. A route
+  handler parses, calls one use case and maps the result; it holds no business rules. One
+  repository per aggregate maps rows to domain objects in one place.
+- **Open/closed.** Extend by adding, not by editing what works: a new external system is a new
+  adapter behind an existing port; where the domain has a state machine, a new transition is an
+  entry in its table, not a new `if`.
+- **Liskov substitution.** Every implementation of a port, test fakes included, honours its
+  contract: the same inputs, results and errors.
+- **Interface segregation.** Ports are small and shaped by their consumer: no god "Database"
+  interface, and no use case depending on methods it does not call.
+- **Dependency inversion.** The domain and application layers depend on ports they own, and
+  only the composition root builds concrete objects (section 2). Dependencies are passed in,
+  never imported as module-level instances or fetched from a service locator. Use plain
+  functions, unless the framework provides a container; then use it, wired in one place.
+
+An interface or a strategy still has to earn its place (section 0): it needs a second real
+implementation, or a test that needs a fake.
 
 ## 4. Queues, events and notifications
+
+When the backend has background work, queues or events:
 
 - **State that must survive a crash lives in the datastore**, not in memory: work queues, retry
   counters, next-attempt times.
@@ -88,18 +98,18 @@ Use any principle or pattern that earns its place (section 0). These choices are
 
 ## 5. Quality attributes: concrete rules
 
-### Reliability
+### Reliability (always)
 
 - Enforce invariants twice: in the domain (a clear error) and in the datastore (constraints),
   so a bug fails loudly instead of corrupting data.
 - Every operation a client may retry is idempotent.
+- Wrap multi-statement writes to the datastore in one transaction, rolled back on any error.
 
 ### Availability
 
 - An outage of a dependency does not fail requests that do not strictly need it.
 - Shut down gracefully: stop accepting requests, stop background work safely, then close the
   datastore.
-- The health endpoint stays cheap and touches no external system.
 
 ### Performance
 
@@ -107,7 +117,7 @@ Use any principle or pattern that earns its place (section 0). These choices are
 - Every query that filters or sorts has an index. Avoid N+1 queries.
 - Lists are always paginated, with bounded limits. Batches are bounded.
 
-### Security
+### Security (always)
 
 - Validate every request body, parameter and query against a schema: no unknown properties,
   length limits, numeric bounds. Never trust the input type.
@@ -120,14 +130,14 @@ Use any principle or pattern that earns its place (section 0). These choices are
 
 - Time, ids and randomness are injected. No direct calls to the system clock or a random
   source in the domain or application layers.
-- Keep each function small.
 
-## 6. Error handling, observability and redaction (always)
+## 6. Error handling, observability and redaction
 
-### 6.1 Handle exceptions cleanly
+### 6.1 Handle exceptions cleanly (always)
 
 - **Typed errors only.** Every expected failure is a class with a `code`, an HTTP status, a
-  safe `message` and optional safe `details`. Never throw strings or a bare error for an
+  safe `message` and optional safe `details`. (For a protocol other than HTTP, read "HTTP
+  status" as its equivalent here and below.) Never throw strings or a bare error for an
   expected case.
 - **Catch only where you can act.** Re-throw with the cause attached to add context. An empty
   `catch` is forbidden. The one exception is a documented best-effort path, and even that logs
@@ -156,14 +166,13 @@ Use any principle or pattern that earns its place (section 0). These choices are
 
 ### 6.3 Observability
 
-- Use the framework's structured logger. No `console.log`.
+- Use a structured logger; never print diagnostics to the console or stdout directly.
 - Every log line is structured, with an `event` field naming what happened and the relevant
   ids.
 - Levels: `info` for state changes and worker outcomes; `warn` for retries, client misuse and
   best-effort failures; `error` for unexpected errors; `fatal` for process-ending errors.
-- Log durations for requests and for batches of background work.
 
-### 6.4 Obfuscate sensitive information
+### 6.4 Obfuscate sensitive information (always)
 
 Sensitive means personal data (names, addresses, contact details) and any credential, token or
 `authorization` or `cookie` header. The spec lists the sensitive fields of each feature.
@@ -175,13 +184,56 @@ Sensitive means personal data (names, addresses, contact details) and any creden
   back; only the field name and the rule that failed are.
 - A test captures the log output of a full flow and asserts that no sensitive value appears.
 
+### 6.5 Monitoring
+
+What a feature must signal, and when someone is alerted, is in its spec under "Limits and
+monitoring". Choosing the monitoring service is an architecture decision.
+
+- **Health.** Liveness (`/health`) stays cheap and touches no external system. Readiness
+  reports whether the service can do its work now: the datastore and the dependencies it
+  strictly needs, each with a short timeout.
+- **Request metrics for every endpoint:** rate, errors counted by error `code` (section 6.2),
+  and duration as a histogram, never only an average.
+- **Background work metrics:** for each queue or worker, the backlog depth, the age of the
+  oldest item, retries, dead letters, and the time of the last successful run, so a stalled
+  worker is visible even when nothing fails.
+- **Dependency metrics:** for each external call, its rate, errors, duration, timeouts, and the
+  state of its circuit breaker where there is one.
+- **Business metrics** for the outcomes the spec names (orders paid, deliveries failed),
+  named with glossary terms.
+- **Bounded labels.** A metric label never holds an id, a free text or a personal value. Ids
+  go in logs and traces, which can carry them safely.
+- **Tracing.** Propagate the request id and the trace context (W3C `traceparent`) through
+  outbound calls and queued messages, so one request can be followed across services.
+- **Alert on symptoms users feel:** error rate, latency, the age of the oldest queued item and
+  the error budget of the spec's service levels. Do not alert on causes such as CPU alone.
+  Each alert names its runbook in `docs/`: what it means and the first steps to take.
+- **Keep the domain clean.** The domain and application layers record metrics through a port.
+  The adapter for the monitoring backend lives in the infrastructure layer. Tests use a fake of
+  that port, and assert that a failure path records its metric.
+
+### 6.6 Switches and local output
+
+- Two separate environment variables, read through the config module:
+  `OBSERVABILITY_ENABLED` switches the logs below `warn` (section 6.3) and tracing;
+  `MONITORING_ENABLED` switches metrics and alerts (section 6.5). Warnings, errors, fatal
+  logs, request ids, error ids and the health endpoints stay on whatever the switches say.
+- Off means a no-op adapter, never a failure. Each defaults to on.
+- **Locally**, output goes to files in the git-ignored `.logs/` folder at the repository root,
+  not to an external service, as JSON lines in one file per kind: `.logs/backend.log`,
+  `.logs/backend-metrics.jsonl`, `.logs/backend-traces.jsonl`. The redaction of section 6.4
+  applies to these files too. Create the folder if it is missing.
+- A test runs a flow with each switch off and asserts that the app behaves the same and
+  records nothing.
+
 ## 7. Report when done
 
 Return, in this order:
 
 0. **Before:** how the related code worked before your change, as you wrote it before editing.
 1. **Done:** behaviours implemented, each with the test that covers it and the failure seen
-   before the code existed. Anything existing you had to change, with the reason.
+   before the code existed. The metrics and alerts added (section 6.5). The changed files, one
+   line each. Anything existing you had to change, with the reason.
 2. **Review requests:** each change the reviewer asked for, done or refused, with a one-line
    reason. Write "none" if there were none.
 3. **Check:** the result of the check command (pass, or the exact failure).

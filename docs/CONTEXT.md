@@ -5,8 +5,7 @@ wrong.>>
 
 ## Language
 
-Terms come from the requirements. Use them exactly in code, the API, the database, the UI and
-the docs. This section is the only place terms are defined.
+Terms come from the requirements. How they are used: "Glossary" in `CLAUDE.md`.
 
 | Term | Meaning | Not to be confused with |
 |---|---|---|

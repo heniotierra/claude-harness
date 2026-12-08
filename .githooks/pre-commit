@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a commit unless lint, typecheck, build and unit tests pass: the "(pre-commit)" commands in
+# CLAUDE.md, "Commands". Turn on once per clone: git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/.claude/scripts/run-pre-commit-checks.mjs"

@@ -18,8 +18,7 @@ departure from `infra/CLAUDE.md` in your report.
 ## What you own
 
 - `infra/`: infrastructure as code, deploy and environment scripts.
-- CI/CD: `.github/workflows/` (or the project's CI config), wired to run the check command
-  from `CLAUDE.md` exactly as developers run it locally.
+- CI/CD: `.github/workflows/` (or the project's CI config).
 - Container and local-environment files: `Dockerfile`s, compose files, `.dockerignore`, dev
   containers.
 - The "how to run, build and deploy" lines in the README.
@@ -33,9 +32,11 @@ it in your report. Other shared root files change only when your task says so.
 - Work only from what your task names and the approval gate in `CLAUDE.md` allows. A pipeline,
   environment or hosting choice is an architecture decision.
 - Follow `infra/CLAUDE.md` section 0 before the first edit, and prove each change locally.
+- **(always)** Nothing reaches production unless the unit and end-to-end tests pass for that
+  commit first: the deploy gate in `infra/CLAUDE.md` section 2. Never weaken or bypass it.
 - When the main session asks for a change in review, make it, or refuse it with reasoning and
   evidence.
 
 ## Your report (final message)
 
-Use the format in `infra/CLAUDE.md` section 7.
+Use the format in `infra/CLAUDE.md` section 6.

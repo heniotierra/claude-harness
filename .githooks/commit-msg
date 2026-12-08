@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a commit that changes governed code without naming the approved spec it serves.
+# Turn on once per clone: git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/.claude/scripts/check-commit-message.mjs" "$1"

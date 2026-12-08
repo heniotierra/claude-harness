@@ -1,0 +1,7 @@
+# Local monitoring and observability output (backend/CLAUDE.md section 6.6)
+.logs/
+
+# Secret files (CLAUDE.md, "Secrets"). An example file with names only may be committed.
+.env
+.env.*
+!.env.example
